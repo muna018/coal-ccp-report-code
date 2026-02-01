@@ -1,0 +1,373 @@
+.model small
+.stack 100h
+.data
+    ; Filename changed here
+    db_filename     db "rec.txt", 0
+    
+    file_handle     dw ?
+    record_buffer   db 32 dup(' ')
+
+    ; Input buffers (Structure: Max Len, Actual Len, Buffer...)
+    raw_serial      db 3, ?, 3 dup(' ')
+    raw_name        db 11, ?, 11 dup(' ')
+    raw_family      db 3, ?, 3 dup(' ')
+    raw_water       db 4, ?, 4 dup(' ')
+    raw_flour       db 4, ?, 4 dup(' ')
+    raw_pulses      db 4, ?, 4 dup(' ')
+
+    txt_menu        db 0dh, 0ah, "--- MENU ---"
+                    db 0dh, 0ah, "1. Add Record"
+                    db 0dh, 0ah, "2. View Records"
+                    db 0dh, 0ah, "3. Show Totals"
+                    db 0dh, 0ah, "4. Exit"
+                    db 0dh, 0ah, "Select: $"
+    
+    prompt_serial   db 0dh, 0ah, "Sr# (2 digits): $"
+    prompt_name     db 0dh, 0ah, "Name (10 chars): $"
+    prompt_family   db 0dh, 0ah, "Family Count: $"
+    prompt_water    db 0dh, 0ah, "Water Liter: $"
+    prompt_flour    db 0dh, 0ah, "Flour Kg: $"
+    prompt_pulses   db 0dh, 0ah, "Pulses Kg: $"
+    
+    txt_saved       db 0dh, 0ah, "Saved.$"
+    txt_total       db 0dh, 0ah, "Total Family: $"
+    crlf            db 0dh, 0ah, "$"
+    
+    family_sum      dw 0
+
+.code
+main proc
+    mov ax, @data
+    mov ds, ax
+
+    ; Open file to check existence
+    mov ah, 3dh
+    mov al, 0
+    lea dx, db_filename
+    int 21h
+    jnc file_exists
+    
+    ; Create file if not exists
+    mov ah, 3ch
+    mov cx, 0
+    lea dx, db_filename
+    int 21h
+    
+file_exists:
+    mov bx, ax
+    mov ah, 3eh       ; Close file
+    int 21h
+
+main_menu:
+    lea dx, txt_menu
+    mov ah, 09h
+    int 21h
+    
+    mov ah, 01h
+    int 21h
+    
+    cmp al, '1'
+    je  fn_add
+    cmp al, '2'
+    je  fn_view
+    cmp al, '3'
+    je  fn_totals
+    cmp al, '4'
+    je  fn_exit
+    jmp main_menu
+
+fn_add:
+    ; Get Serial
+    lea dx, prompt_serial
+    mov ah, 09h
+    int 21h
+    lea dx, raw_serial
+    mov ah, 0ah
+    int 21h
+
+    ; Get Name
+    lea dx, prompt_name
+    mov ah, 09h
+    int 21h
+    lea dx, raw_name
+    mov ah, 0ah
+    int 21h
+
+    ; Get Family
+    lea dx, prompt_family
+    mov ah, 09h
+    int 21h
+    lea dx, raw_family
+    mov ah, 0ah
+    int 21h
+    
+    ; Get Water
+    lea dx, prompt_water
+    mov ah, 09h
+    int 21h
+    lea dx, raw_water
+    mov ah, 0ah
+    int 21h
+    
+    ; Get Flour
+    lea dx, prompt_flour
+    mov ah, 09h
+    int 21h
+    lea dx, raw_flour
+    mov ah, 0ah
+    int 21h
+    
+    ; Get Pulses
+    lea dx, prompt_pulses
+    mov ah, 09h
+    int 21h
+    lea dx, raw_pulses
+    mov ah, 0ah
+    int 21h
+    
+    ; Clear buffer with spaces
+    mov cx, 32
+    mov si, 0
+reset_buf:
+    mov record_buffer[si], ' '
+    inc si
+    loop reset_buf
+    
+    ; Copy Serial to buffer
+    mov cl, raw_serial[1]
+    cmp cl, 0
+    je skip_ser
+    mov ch, 0
+    mov si, 0
+copy_ser:
+    mov al, raw_serial[si+2]
+    mov record_buffer[si+0], al
+    inc si
+    loop copy_ser
+skip_ser:
+
+    ; Copy Name to buffer
+    mov cl, raw_name[1]
+    cmp cl, 0
+    je skip_nm
+    mov ch, 0
+    mov si, 0
+copy_nm:
+    mov al, raw_name[si+2]
+    mov record_buffer[si+4], al
+    inc si
+    loop copy_nm
+skip_nm:
+
+    ; Copy Family to buffer
+    mov cl, raw_family[1]
+    cmp cl, 0
+    je skip_fam
+    mov ch, 0
+    mov si, 0
+copy_fam:
+    mov al, raw_family[si+2]
+    mov record_buffer[si+15], al
+    inc si
+    loop copy_fam
+skip_fam:
+
+    ; Copy Water to buffer
+    mov cl, raw_water[1]
+    cmp cl, 0
+    je skip_wt
+    mov ch, 0
+    mov si, 0
+copy_wt:
+    mov al, raw_water[si+2]
+    mov record_buffer[si+18], al
+    inc si
+    loop copy_wt
+skip_wt:
+    
+    ; Copy Flour to buffer
+    mov cl, raw_flour[1]
+    cmp cl, 0
+    je skip_fl
+    mov ch, 0
+    mov si, 0
+copy_fl:
+    mov al, raw_flour[si+2]
+    mov record_buffer[si+22], al
+    inc si
+    loop copy_fl
+skip_fl:
+    
+    ; Copy Pulses to buffer
+    mov cl, raw_pulses[1]
+    cmp cl, 0
+    je skip_pl
+    mov ch, 0
+    mov si, 0
+copy_pl:
+    mov al, raw_pulses[si+2]
+    mov record_buffer[si+26], al
+    inc si
+    loop copy_pl
+skip_pl:
+    
+    ; Add CR/LF at end of record
+    mov record_buffer[30], 0dh
+    mov record_buffer[31], 0ah
+    
+    ; Open file for append
+    mov ah, 3dh
+    mov al, 1       ; Write mode
+    lea dx, db_filename
+    int 21h
+    mov file_handle, ax
+    
+    ; Seek end
+    mov ah, 42h
+    mov al, 2
+    mov bx, file_handle
+    xor cx, cx
+    xor dx, dx
+    int 21h
+    
+    ; Write record
+    mov ah, 40h
+    mov bx, file_handle
+    mov cx, 32
+    lea dx, record_buffer
+    int 21h
+    
+    ; Close file
+    mov ah, 3eh
+    mov bx, file_handle
+    int 21h
+    
+    lea dx, txt_saved
+    mov ah, 09h
+    int 21h
+    jmp main_menu
+
+fn_view:
+    lea dx, crlf
+    mov ah, 09h
+    int 21h
+
+    mov ah, 3dh
+    mov al, 0
+    lea dx, db_filename
+    int 21h
+    mov file_handle, ax
+    
+read_loop:
+    mov ah, 3fh
+    mov bx, file_handle
+    mov cx, 32
+    lea dx, record_buffer
+    int 21h
+    
+    cmp ax, 32
+    jne finish_view
+    
+    mov cx, 32
+    mov si, 0
+display_char:
+    mov dl, record_buffer[si]
+    mov ah, 02h
+    int 21h
+    inc si
+    loop display_char
+    
+    jmp read_loop
+    
+finish_view:
+    mov ah, 3eh
+    mov bx, file_handle
+    int 21h
+    jmp main_menu
+
+fn_totals:
+    mov family_sum, 0
+    
+    mov ah, 3dh
+    mov al, 0
+    lea dx, db_filename
+    int 21h
+    mov file_handle, ax
+    
+calc_loop:
+    mov ah, 3fh
+    mov bx, file_handle
+    mov cx, 32
+    lea dx, record_buffer
+    int 21h
+    
+    cmp ax, 32
+    jne display_sum
+
+    xor cx, cx    
+
+    ; Parse first digit of family
+    mov al, record_buffer[15]
+    cmp al, '0'
+    jl check_second_digit   
+    cmp al, '9'
+    jg check_second_digit
+    sub al, 30h
+    mov cl, al    
+    
+check_second_digit:
+    ; Parse second digit of family
+    mov al, record_buffer[16]
+    cmp al, '0'
+    jl accumulate
+    cmp al, '9'
+    jg accumulate
+    sub al, 30h
+    
+    push ax
+    mov al, cl
+    mov bl, 10
+    mul bl
+    mov cl, al
+    pop ax
+    
+    add cl, al    
+
+accumulate:
+    xor ch, ch
+    add family_sum, cx
+    jmp calc_loop
+
+display_sum:
+    mov ah, 3eh
+    mov bx, file_handle
+    int 21h
+    
+    lea dx, txt_total
+    mov ah, 09h
+    int 21h
+    
+    ; Display sum
+    mov ax, family_sum
+    mov bl, 10
+    div bl
+    mov bx, ax
+    
+    mov dl, bl
+    add dl, 30h
+    mov ah, 02h
+    int 21h
+    
+    mov dl, bh
+    add dl, 30h
+    mov ah, 02h
+    int 21h
+
+    jmp main_menu
+
+fn_exit:
+    mov ah, 4ch
+    int 21h
+
+main endp
+end main
